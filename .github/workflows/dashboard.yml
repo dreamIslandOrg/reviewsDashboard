@@ -2,9 +2,9 @@ name: עדכון הדשבורד
 
 on:
   schedule:
-    # GitHub מתזמן לפי UTC. 05:00–15:00 UTC מכסה את 08:00–17:00 בישראל גם בחורף וגם בקיץ.
-    # השלב הראשון מדלג על ריצות שנופלות מחוץ לשעות ולימים האלה בשעון ישראל.
-    - cron: "0 5-15 * * 0-4"
+    # כל שעה, בכל השעות ובכל הימים, בדקה 17 (ריצות בדקה עגולה נוטות להתעכב או להידלג אצל GitHub).
+    # GitHub לא מבטיח שכל ריצה מתוזמנת תתבצע, ולכן אין דילוג לפי שעה: כל ריצה שמגיעה מעדכנת את הדשבורד.
+    - cron: "17 * * * *"
   workflow_dispatch: {}   # כפתור "Run workflow" לעדכון ידני
   push:
     branches: [main]
@@ -25,44 +25,26 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - name: בדיקת שעה בישראל
-        id: gate
-        run: |
-          HOUR=$(TZ=Asia/Jerusalem date +%-H)
-          DOW=$(TZ=Asia/Jerusalem date +%u)   # 7 = ראשון, 1–4 = שני עד חמישי
-          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$HOUR" -lt 8 ] || [ "$HOUR" -gt 17 ] || [ "$DOW" = 5 ] || [ "$DOW" = 6 ]; }; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "בישראל עכשיו יום $DOW, שעה $HOUR. מחוץ לשעות העדכון, מדלגים."
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@v4
-        if: steps.gate.outputs.run == 'true'
 
       - uses: actions/setup-python@v5
-        if: steps.gate.outputs.run == 'true'
         with:
           python-version: "3.12"
 
       - name: התקנה
-        if: steps.gate.outputs.run == 'true'
         run: pip install -r requirements.txt
 
       - name: בניית הדשבורד מהגיליון
-        if: steps.gate.outputs.run == 'true'
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
         run: python scripts/build.py
 
       - uses: actions/setup-node@v4
-        if: steps.gate.outputs.run == 'true'
         with:
           node-version: "20"
 
       - name: הצפנה בסיסמה
-        if: steps.gate.outputs.run == 'true'
         env:
           STATICRYPT_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
           SALT: ${{ secrets.STATICRYPT_SALT }}
@@ -79,11 +61,9 @@ jobs:
           rm -rf dist
 
       - uses: actions/upload-pages-artifact@v3
-        if: steps.gate.outputs.run == 'true'
         with:
           path: _site
 
       - name: פרסום
         id: deploy
-        if: steps.gate.outputs.run == 'true'
         uses: actions/deploy-pages@v4
