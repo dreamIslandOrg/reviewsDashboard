@@ -40,6 +40,18 @@ jobs:
           SHEET_ID: ${{ secrets.SHEET_ID }}
         run: python scripts/build.py
 
+      # הפורטל שומר את הדף ומציג אותו רק אחרי הסיסמה הראשית. ההזדהות היא בתעודה חתומה של GitHub, בלי סוד שמור.
+      # תקלה כאן לא עוצרת את הפרסום הקיים; השלב האחרון מסמן אותה ככישלון.
+      - name: שליחה לפורטל
+        id: portal
+        continue-on-error: true
+        env:
+          PORTAL: https://dream-island-portal.pages.dev/reviews
+        run: |
+          token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$PORTAL" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
+          echo "::add-mask::$token"
+          curl -sf --retry 3 --retry-all-errors -o /dev/null -w 'הפורטל ענה: %{http_code}\n' -X POST -H "Authorization: Bearer $token" -H 'Content-Type: text/html; charset=utf-8' --data-binary @dist/index.html "$PORTAL/publish"
+
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -67,3 +79,7 @@ jobs:
       - name: פרסום
         id: deploy
         uses: actions/deploy-pages@v4
+
+      - name: בדיקה שהפורטל התעדכן
+        if: steps.portal.outcome == 'failure'
+        run: echo "::error::השליחה לפורטל נכשלה, והביקורות שם לא התעדכנו"; exit 1
